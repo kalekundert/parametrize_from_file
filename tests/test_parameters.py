@@ -426,6 +426,12 @@ def test_cache_suite_params(tmp_path):
             None,
             [{'a': 1, 'marks': [pytest.mark.skip, pytest.mark.slow]}],
         ), (
+            [{'a': 1, 'marks': {'xfail': 'not ready, yet'}}],
+            None,
+            None,
+            lambda x: {**x, 'marks': 'slow'},
+            [{'a': 1, 'marks': [pytest.mark.slow, pytest.mark.xfail(reason='not ready, yet')]}],
+        ), (
             [{'a': 1, 'marks': 'skip'}],
             None,
             None,
@@ -520,6 +526,12 @@ def test_process_test_params(test_params, preprocess, context, schema, expected)
             None,
             lambda _: 'a',
             ["expected schema to return dict, got 'a'"],
+        ), (
+            [{'a': 1, 'marks': {'skip': 42}}],
+            None,
+            None,
+            None,
+            ["expected mark names and reasons to be strings"],
         )
 ])
 def test_process_test_params_err(test_params, preprocess, context, schema, messages):
@@ -936,6 +948,29 @@ def test_fixture(testdir):
     """)
     result = testdir.runpytest()
     result.assert_outcomes(passed=2)
+
+@pytest.mark.parametrize('suffix, contents', [
+        ('.toml', """
+            [[test_case]]
+            value = 42
+            marks = {skip = "feature not implemented, yet"}
+        """),
+        ('.json', """
+            {"test_case": [{"value": 42, "marks": {"skip": "feature not implemented, yet"}}]}
+        """),
+])
+def test_mark_reason(testdir, suffix, contents):
+    testdir.makefile(suffix, contents)
+    testdir.makefile('.py', """\
+            import parametrize_from_file as pff
+
+            @pff.parametrize
+            def test_case(value):
+                assert False
+    """)
+    result = testdir.runpytest('-rs')
+    result.assert_outcomes(skipped=1)
+    result.stdout.fnmatch_lines(['SKIPPED *feature not implemented, yet'])
 
 def test_fixture_id_marks(testdir):
     testdir.makefile('.nt', """\

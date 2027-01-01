@@ -232,12 +232,15 @@ def parametrize(param_names, param_values, kwargs):
       ok for multiple test cases to have the same id; pytest will distinguish 
       them by appending a numeric id that counts up from 0.
     
-    :param str,list marks:
+    :param str,list,dict marks:
       One or more :doc:`marks <how-to/mark>` (like `skip <pytest.mark.skip>` or `xfail 
       <pytest.mark.xfail>`) that should be applied this particular set of 
       parameters.  If a plain string is given, it will be split on commas.  If 
-      a list is given, each element should be a string.  Pytest will issue a 
-      warning if you use a mark that it doesn't recognize.
+      a list is given, each element should be a string.  To give a reason for
+      a mark, map the mark name to a string, e.g. ``marks = {skip = "not ready"}``
+      in TOML or ``"marks": {"skip": "not ready"}`` in JSON.  This is equivalent
+      to ``pytest.mark.skip(reason="not ready")``.  Pytest will issue a warning
+      if you use a mark that it doesn't recognize.
 
     This decorator can be used with or without arguments, and the 
     :mod:`parametrize_from_file` module itself can be used directly as a 
@@ -564,6 +567,14 @@ def _process_test_params(test_params_in, preprocess, context, schema):
 
         if isinstance(marks, str):
             marks = marks.split(',')
+
+        if isinstance(marks, Mapping):
+            result = []
+            for name, reason in marks.items():
+                if not isinstance(name, str) or not isinstance(reason, str):
+                    raise ConfigError("expected mark names and reasons to be strings")
+                result.append(getattr(pytest.mark, name)(reason=reason))
+            return result
 
         return [
                 getattr(pytest.mark, x) if isinstance(x, str) else x 
